@@ -1,0 +1,11 @@
+.vs/
+x/
+Debug/
+Release/
+*.exe
+*.obj
+*.pdb
+ship.txt
+x64/
+*.user
+ships.txt
