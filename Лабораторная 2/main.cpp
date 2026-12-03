@@ -35,9 +35,29 @@ int readNumber() {
 
     if (!(stream >> number) || (stream >> extra))
         throw std::invalid_argument(
-            "Введите целое число");
+            "Введите только целое число");
 
     return number;
+}
+
+// Проверка корректности времени
+bool isValidSearchTime(const std::string& time) {
+    if (time.size() != 5 || time[2] != ':')
+        return false;
+
+    for (int i = 0; i < 5; i++) {
+        if (i == 2)
+            continue;
+
+        if (time[i] < '0' || time[i] > '9')
+            return false;
+    }
+
+    int hours = std::stoi(time.substr(0, 2));
+    int minutes = std::stoi(time.substr(3, 2));
+
+    return hours >= 0 && hours <= 23 &&
+        minutes >= 0 && minutes <= 59;
 }
 
 int selectTrain(const TrainList& trains) {
@@ -71,11 +91,6 @@ void countShortWords() {
     std::cout << "Введите путь к текстовому файлу: ";
     std::getline(std::cin, filename);
 
-    if (filename.empty())
-        throw std::invalid_argument(
-            "Путь к файлу не указан");
-
-    // Удаление кавычек из скопированного пути
     if (filename.size() >= 2 &&
         filename.front() == '"' &&
         filename.back() == '"') {
@@ -83,25 +98,32 @@ void countShortWords() {
             1, filename.size() - 2);
     }
 
-    // Поддержка путей с русскими буквами
+    if (filename.empty())
+        throw std::invalid_argument(
+            "Путь к файлу не указан");
+
     std::filesystem::path path =
         std::filesystem::u8path(filename);
 
-    if (!std::filesystem::exists(path)) {
-        std::cout << "Файл не найден.\n";
-        std::cout << "Проверьте имя и путь к файлу.\n";
-        return;
-    }
+    if (!std::filesystem::exists(path))
+        throw std::runtime_error("Файл не найден");
+
+    if (!std::filesystem::is_regular_file(path))
+        throw std::runtime_error(
+            "Указанный путь не является файлом");
 
     std::ifstream file(path, std::ios::binary);
 
-    if (!file.is_open()) {
-        std::cout << "Не удалось открыть файл.\n";
-        return;
-    }
+    if (!file.is_open())
+        throw std::runtime_error(
+            "Не удалось открыть файл");
 
     std::ostringstream buffer;
     buffer << file.rdbuf();
+
+    if (file.bad() || buffer.bad())
+        throw std::runtime_error(
+            "Ошибка чтения файла");
 
     std::string content = buffer.str();
 
@@ -111,25 +133,32 @@ void countShortWords() {
         return;
     }
 
+    if (content.size() >
+        static_cast<size_t>(
+            std::numeric_limits<int>::max()))
+        throw std::runtime_error(
+            "Файл слишком большой");
+
     int length = MultiByteToWideChar(
         CP_UTF8, MB_ERR_INVALID_CHARS,
-        content.c_str(), -1, nullptr, 0);
+        content.data(),
+        static_cast<int>(content.size()),
+        nullptr, 0);
 
-    if (length <= 0) {
-        std::cout << "Ошибка кодировки текста.\n";
-        std::cout << "Сохраните файл в кодировке UTF-8.\n";
-        return;
-    }
+    if (length <= 0)
+        throw std::runtime_error(
+            "Сохраните файл в кодировке UTF-8");
 
     std::wstring text(length, L'\0');
 
-    MultiByteToWideChar(
+    if (!MultiByteToWideChar(
         CP_UTF8, MB_ERR_INVALID_CHARS,
-        content.c_str(), -1, &text[0], length);
+        content.data(),
+        static_cast<int>(content.size()),
+        &text[0], length))
+        throw std::runtime_error(
+            "Ошибка преобразования текста");
 
-    text.pop_back();
-
-    // Замена знаков препинания пробелами
     for (wchar_t& ch : text) {
         if (!isLetter(ch))
             ch = L' ';
@@ -144,8 +173,6 @@ void countShortWords() {
         if (word.length() <= 4)
             count++;
     }
-
-    file.close();
 
     std::cout << "\nФайл успешно открыт.\n";
     std::cout << "Количество слов не более 4 букв: "
@@ -200,6 +227,11 @@ int main() {
                 std::cout << "Введите время (ЧЧ:ММ): ";
                 std::getline(std::cin, time);
 
+                if (!isValidSearchTime(time))
+                    throw std::invalid_argument(
+                        "Некорректное время. "
+                        "Используйте формат ЧЧ:ММ");
+
                 trains.search(time);
                 break;
             }
@@ -230,6 +262,8 @@ int main() {
                     std::numeric_limits<std::streamsize>::max(),
                     '\n');
             }
+
+            std::cout << "Попробуйте еще раз.\n";
         }
     }
 }
